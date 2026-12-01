@@ -4,9 +4,24 @@ const BAILIAN_HOST=/^(dashscope(?:-intl)?\.aliyuncs\.com|[a-zA-Z0-9-]+\.cn-beiji
 const pick=(env,name,legacy,fallback='')=>String(env[name]!==undefined?env[name]:legacy&&env[legacy]!==undefined?env[legacy]:fallback).trim()
 const invalid=(error,notice)=>({ok:false,error,notice})
 
+// Local Ollama is deliberately restricted to loopback HTTP. It is never a cloud provider.
+function resolveOllamaConfig(env) {
+  const model=pick(env,'AI_MODEL',null,'qwen3.5:9b')
+  if(!/^[-a-zA-Z0-9_.:/]{1,128}$/.test(model))return invalid('ai_model','本地模型名称格式不合适。')
+  const base=pick(env,'AI_BASE_URL',null,'http://127.0.0.1:11434')
+  let url
+  try {
+    url=new URL(base)
+    if(url.protocol!=='http:'||!['127.0.0.1','localhost'].includes(url.hostname)||
+      url.username||url.password||url.search||url.hash||/%|\\/.test(base))throw Error()
+  }catch{return invalid('ai_base_url','本地Ollama仅允许 http://127.0.0.1 或 http://localhost，且不得包含凭据、查询参数或片段。')}
+  return {ok:true,config:{provider:'ollama',apiStyle:'ollama',apiKey:'',model,baseUrl:url.href.replace(/\/+$/,'')}}
+}
+
 export function resolveAIConfig(env=process.env) {
   const provider=pick(env,'AI_PROVIDER',null,'bailian')
-  if(!['bailian','openai-compatible'].includes(provider))return invalid('ai_provider','AI服务商配置不支持，请使用百炼或兼容接口适配器。')
+  if(!['bailian','openai-compatible','ollama'].includes(provider))return invalid('ai_provider','AI服务商配置不支持，请使用百炼、兼容接口或本地 Ollama 适配器。')
+  if(provider==='ollama')return resolveOllamaConfig(env)
   const apiStyle=pick(env,'AI_API_STYLE',null,'openai-compatible')
   if(apiStyle!=='openai-compatible')return invalid('ai_adapter','AI接口协议不支持，需要独立的服务端适配器。')
   // Legacy values are valid only for Bailian. A new provider must supply its own credentials.

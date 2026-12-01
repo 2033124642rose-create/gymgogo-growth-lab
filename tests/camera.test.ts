@@ -1,8 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { CameraController, cameraError } from '../src/camera/CameraController'
 import type { CameraEnvironment, PoseWorker } from '../src/camera/CameraController'
+import { poseFrame } from './squat-fixtures'
 
-function setup(getMedia?: CameraEnvironment['getMedia']) {
+function setup(getMedia?: CameraEnvironment['getMedia'], onPreview?: (frame: import('../src/camera/pose').PoseFrame | null) => void) {
   const video = document.createElement('video')
   const canvas = document.createElement('canvas')
   Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 480 }, readyState: { value: 4 } })
@@ -16,7 +17,7 @@ function setup(getMedia?: CameraEnvironment['getMedia']) {
   }
   const onState = vi.fn()
   const onPose=vi.fn()
-  const controller = new CameraController(video, canvas, onState, env,onPose)
+  const controller = new CameraController(video, canvas, onState, env,onPose,onPreview)
   const reply = (data: unknown) => worker.onmessage?.({ data } as MessageEvent)
   return { controller, env, video, canvas, track, stream, worker, bitmap, reply,onPose }
 }
@@ -31,6 +32,61 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('camera session ownership and privacy cleanup', () => {
+  it('previews upper-body joints before player lock and progressively reveals the full body',async()=>{
+    const preview=vi.fn(),s=setup(undefined,preview)
+    s.controller.lockPlayer=true
+    await s.controller.start();s.reply({type:'ready'})
+    const partial=poseFrame(0)
+    for(let i=13;i<33;i++)partial.landmarks[i].visibility=0
+    const context=s.canvas.getContext('2d')!
+    for(const timestamp of [100,200,300])s.reply({type:'result',timestamp,candidates:[partial],personCount:1})
+    expect(context.arc).toHaveBeenCalled()
+    expect(preview.mock.lastCall?.[0].landmarks).toEqual(partial.landmarks)
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual([])
+    expect(s.controller.state.groups).toEqual({shoulders:true,hips:false,knees:false,ankles:false})
+    expect(s.controller.state.message).toContain('慢慢后退')
+    const full=poseFrame(0)
+    for(const timestamp of [400,600,800])s.reply({type:'result',timestamp,candidates:[full],personCount:1})
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual([])
+    for(const timestamp of [1000,1100,1200])s.reply({type:'result',timestamp,candidates:[full],personCount:1})
+    expect(s.controller.state.tracking).toBe('tracked')
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual(full.landmarks)
+    s.reply({type:'result',timestamp:1300,candidates:[],personCount:0})
+    expect(preview.mock.lastCall?.[0]).toBeNull()
+    s.controller.stop()
+    expect(preview.mock.lastCall?.[0]).toBeNull()
+  })
+
+  it('hides unassigned previews when multiple people appear before lock',async()=>{
+    const preview=vi.fn(),s=setup(undefined,preview)
+    s.controller.lockPlayer=true
+    await s.controller.start();s.reply({type:'ready'})
+    s.reply({type:'result',timestamp:100,candidates:[poseFrame(0),poseFrame(0)],personCount:2})
+    expect(preview.mock.lastCall?.[0]).toBeNull()
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual([])
+    s.controller.stop()
+  })
+  it('reconfirms the locked player after standby using the same camera and worker',async()=>{
+    const s=setup()
+    s.controller.lockPlayer=true
+    await s.controller.start()
+    s.reply({type:'ready'})
+    const observed=poseFrame(0)
+    const reply=(timestamp:number)=>s.reply({type:'result',timestamp,candidates:[observed],personCount:1})
+    reply(0);reply(650)
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual(observed.landmarks)
+    s.controller.setInferencePaused(true)
+    s.env.now=()=>30000
+    s.controller.setInferencePaused(false)
+    reply(30100)
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual([])
+    reply(30200);reply(30300)
+    expect(s.onPose.mock.lastCall?.[0].landmarks).toEqual(observed.landmarks)
+    expect(s.env.getMedia).toHaveBeenCalledTimes(1)
+    expect(s.env.createWorker).toHaveBeenCalledTimes(1)
+    expect(s.track.stop).not.toHaveBeenCalled()
+    s.controller.stop()
+  })
   it('does not request permission on construction', () => {
     const { controller, env } = setup()
     expect(env.getMedia).not.toHaveBeenCalled()

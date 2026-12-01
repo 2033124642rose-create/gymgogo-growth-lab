@@ -1,7 +1,7 @@
 // Protocol/state only. No provider, credentials, reference answers or production mock questions.
 export type Verdict = 'correct' | 'incorrect' | 'uncertain'
 export type KnowledgePhase = 'quizGenerating' | 'quizAnswering' | 'quizJudging' | 'quizUncertain' | 'quizUnavailable'
-export interface Question { questionId: string; question: string }
+export interface Question { questionId: string; question: string; receipt?: { label?: string } }
 export interface Judgment { verdict: Verdict; explanation: string; monsterReaction: string }
 export interface QuizContext { partyId: string; levelId: string; levelAttemptId: number; playerId: string }
 export interface QuizOperation extends QuizContext { operationId: number; kind: 'question' | 'judge'; questionId?: string; answer?: string }
@@ -79,7 +79,7 @@ export class KnowledgeTurns {
     t.operation = undefined
     if (op.kind === 'question' && validQuestion(value)) {
       // Copy only public fields, never retain unexpected referenceAnswer/provider fields.
-      t.question = { questionId: value.questionId, question: value.question }; t.phase = 'quizAnswering'
+      t.question = { questionId: value.questionId, question: value.question, receipt: value.receipt && text(value.receipt.label, 100) ? {label:value.receipt.label} : undefined }; t.phase = 'quizAnswering'
     } else if (op.kind === 'judge' && validJudgment(value)) {
       t.result = { verdict: value.verdict, explanation: value.explanation, monsterReaction: value.monsterReaction }
       t.phase = value.verdict === 'uncertain' ? 'quizUncertain' : 'quizJudging'

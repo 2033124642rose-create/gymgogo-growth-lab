@@ -1,3 +1,4 @@
+import AISettings from './ai-settings/AISettings'
 import ForestPartner from './game/ForestPartner'
 import { PartnerBattle, soloHealth, type PartnerState } from './game/PartnerBattle'
 import StartGuide,{guideSeen,GUIDE_KEY} from './v2/StartGuide'
@@ -11,7 +12,7 @@ import type { RefObject } from 'react'
 import CameraCamp from './camera/CameraCamp'
 import type { BattleRecognition } from './camera/CameraCamp'
 import type { PoseFrame } from './camera/pose'
-import { SquatCounter } from './squat/SquatCounter'
+import { SquatRecognizer } from './exercise/SquatRecognizer'
 import type { SquatResult } from './squat/SquatCounter'
 import { BattleAudio } from './game/BattleAudio'
 import { ReadyGate } from './game/ReadyGate'
@@ -33,8 +34,8 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
   const [partyMode, setPartyMode] = useState(false)
   const [mode, setMode] = useState<'real' | 'demo'>('real')
   const [result,setResult]=useState<BattleSummary|null>(null)
-  const [squat, setSquat] = useState<SquatResult>(()=>new SquatCounter().getState())
-  const counter = useRef(new SquatCounter(TARGET))
+  const [squat, setSquat] = useState<SquatResult>(()=>new SquatRecognizer('player-1').counter.getState())
+  const [recognizer] = useState(() => new SquatRecognizer('player-1', TARGET))
   const readyGate = useRef(new ReadyGate())
   const [ready, setReady] = useState({phase:'idle',digit:0,stableMs:0,reason:'尚未准备',framingIssue:false,guidance:''})
   const syncReady = useCallback(()=>{
@@ -92,7 +93,7 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     if (paused.current) {
       pausedAt.current = Date.now()
       companion.current.pause(performance.now())
-      setSquat(counter.current.interrupt())
+      setSquat(recognizer.interrupt())
       showPartner('idle')
     } else if (pausedAt.current !== null) {
       startTime.current += Date.now() - pausedAt.current
@@ -161,11 +162,11 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
       syncReady()
       if(readyGate.current.digit && previousDigit!==readyGate.current.digit && effectsEnabledRef.current)battleAudio.current?.countdown()
       if(result.start && frame){
-        counter.current.reset()
+        recognizer.reset()
         // Start regardless of posture. Adopt a usable standing baseline when available;
         // otherwise the normal counter prompts for standing before the first real rep.
-        counter.current.acceptReadyBaseline(frame)
-        setSquat(counter.current.getState())
+        recognizer.seed(frame)
+        setSquat(recognizer.counter.getState())
         round.active=true;round.startedAt=frame.timestamp
         gameStarted('solo','real','solo_prepare')
         startTime.current=Date.now();setPhase('active')
@@ -178,10 +179,10 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     lastPoseAt.current = frame ? performance.now() : -Infinity
     if (!frame) companion.current.pause(performance.now())
     if (paused.current || document.hidden) return
-    const result=frame ? counter.current.update(frame) : counter.current.interrupt()
+    const { state: result, event } = recognizer.process(frame)
     setSquat(previous=>previous.phase===result.phase && previous.count===result.count && previous.message===result.message && !result.rep ? previous : result)
-    if(result.rep)commitAttack('real',result.count)
-  },[commitAttack,syncReady])
+    if(event)commitAttack('real',result.count)
+  },[commitAttack,syncReady,recognizer])
 
   useEffect(()=>{
     const check=()=>{
@@ -221,7 +222,7 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     if(mode==='real')readyGate.current.prepare()
     else readyGate.current.stop()
     syncReady()
-    counter.current.reset();setSquat(counter.current.getState())
+    recognizer.reset();setSquat(recognizer.counter.getState())
     battleAudio.current?.silence()
     if(effectsEnabledRef.current)void battleAudio.current?.unlock().then(ready=>{if(session.current.id===id && effectsEnabledRef.current)setAudioReady(ready)})
     setCount(0); setSeconds(0); setHit(false)
@@ -235,7 +236,7 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     setResult(null)
     readyGate.current.stop();syncReady()
     session.current={id:session.current.id+1,active:false,mode:nextMode,count:0,startedAt:performance.now()}
-    counter.current.reset();setSquat(counter.current.getState());battleAudio.current?.silence()
+    recognizer.reset();setSquat(recognizer.counter.getState());battleAudio.current?.silence()
     setPhase('idle');setCount(0);setSeconds(0);setHit(false)
     if(timer.current)clearTimeout(timer.current)
   }
@@ -284,6 +285,7 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     </header>
 
     <main id="main">
+      <AISettings enabled={import.meta.env.MODE!=='test'}/>
       <ProductHero onStart={() => { if(experienceV2){experimentEvent('start_click');setChooseMode(true);return} entry('party','party_hero','real'); reset(); setPartyMode(true) }}/>
       {experienceV2 && (tutorial||chooseMode) && <StartGuide key={tutorial?'tutorial':'mode'} tutorial={tutorial} onComplete={()=>{setTutorial(false);try{localStorage.setItem(GUIDE_KEY,'1')}catch{};experimentEvent('tutorial_complete');setChooseMode(true)}} onClose={()=>{if(tutorial)dismissGuide();else setChooseMode(false)}} onSelect={selected=>{setChooseMode(false);reset();if(selected==='party'){entry('party','party_hero','real');setPartyMode(true)}else{entry('solo','solo_prepare','real');setSoloSelected(true)}}}/>}
       {!experienceV2 && <>
@@ -293,7 +295,7 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
         role={battleImmersive ? 'dialog' : undefined} aria-modal={battleImmersive ? true : undefined}
         aria-label={battleImmersive ? '沉浸式游戏战斗模式' : undefined}>
         {import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug')==='1' && mode==='real' && <ReadyDebug gate={readyGate.current} gameState={`${ready.phase} / ${phase} / 深蹲 ${squat.phase}`} recognized={recognition.kind==='tracked'}/>}
-        {import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug')==='1' && mode==='real' && phase!=='idle' && <SquatDebug counter={counter.current}/>}
+        {import.meta.env.DEV && new URLSearchParams(window.location.search).get('debug')==='1' && mode==='real' && phase!=='idle' && <SquatDebug counter={recognizer.counter}/>}
         <section className={`arena ${hit ? 'arena-hit' : ''}`} aria-label="深蹲挑战游戏区域">
           <div className="arena-top"><span className="level-badge"><Flag size={14}/> LEVEL 01</span><span className="world-name"><Leaf size={14}/> 萌芽森林 <ChevronRight size={13}/> 初次相遇</span><span className="demo-badge">{mode==='real'?'体感挑战':'按钮体验'}</span></div>
           <div className="arena-title"><h2>深蹲挑战</h2><p>第一站 · 唤醒森林里的贪睡团子</p></div>
@@ -346,6 +348,6 @@ export default function App({experienceV2=false}:{experienceV2?:boolean}={}) {
     </main>
     <footer><span>GymGoGo <span className="footer-dot">·</span> 让运动多一点好玩。</span><span>MADE FOR YOUR NEXT LITTLE WIN <Heart size={12}/></span></footer>
 
-    {help && <div className="modal-overlay" onClick={() => { setHelp(false); helpButton.current?.focus() }}><section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e=>e.stopPropagation()}><button ref={closeButton} className="close-button" aria-label="关闭玩法说明" onClick={() => { setHelp(false); helpButton.current?.focus() }}><X size={21}/></button><span className="modal-icon"><Swords size={27}/></span><div className="eyebrow">YOUR FIRST ADVENTURE</div><h2 id="help-title">先来一场小小的冒险</h2><p>和朋友玩：创建 2–6 人派对，输入昵称并选择帽子。三关每人分别完成 2、3、4 次深蹲；启用 AI 后还需每人每关答对一道题。一个人玩：下方单人挑战目标为 10 次，也提供明确标注的按钮演示。</p><ol><li>点击「开启摄像头」并亲自授权，全身入镜后可查看关键点。随时点击关闭即可停止采集。</li><li>真实模式点击「准备挑战」后再走远就位。主要关节入镜并连续识别约 2 秒，保持姿态等待 3 秒倒计时结束，再完成深蹲。倒计时离开画面会重新等待；随时可取消准备。</li><li>按钮演示中点击「模拟完成一次深蹲」触发攻击，真实动作不会增加模拟次数。两种模式均完成 10 次后通关。</li></ol><div className="modal-note"><ShieldCheck size={18}/> 原始视频仅本地处理，不录制、不上传；不做精准姿势诊断。AI 答题只发送题目与文字答案等必要信息，服务可用性以派对页提示为准。</div></section></div>}
+    {help && <div className="modal-overlay" onClick={() => { setHelp(false); helpButton.current?.focus() }}><section className="help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title" onClick={e=>e.stopPropagation()}><button ref={closeButton} className="close-button" aria-label="关闭玩法说明" onClick={() => { setHelp(false); helpButton.current?.focus() }}><X size={21}/></button><span className="modal-icon"><Swords size={27}/></span><div className="eyebrow">YOUR FIRST ADVENTURE</div><h2 id="help-title">先来一场小小的冒险</h2><p>从「立即开始」选择单人或多人。单人和伙伴一起闯关，多人各选运动、轮流完成自己的目标。启用 AI 后，每人每关还需答对一道知识题。下方保留的深蹲体验区独立使用 10 次目标。</p><ol><li>点击「开启摄像头」并亲自授权，全身入镜后可查看关键点。随时点击关闭即可停止采集。</li><li>真实模式点击「准备挑战」后再走远就位。主要关节入镜并连续识别约 2 秒，保持姿态等待 3 秒倒计时结束，再完成深蹲。倒计时离开画面会重新等待；随时可取消准备。</li><li>按钮演示中点击「模拟完成一次深蹲」触发攻击，真实动作不会增加模拟次数。两种模式均完成 10 次后通关。</li></ol><div className="modal-note"><ShieldCheck size={18}/> 原始视频仅本地处理，不录制、不上传；不做精准姿势诊断。AI 答题只发送题目与文字答案等必要信息，服务可用性以派对页提示为准。</div></section></div>}
   </div>
 }

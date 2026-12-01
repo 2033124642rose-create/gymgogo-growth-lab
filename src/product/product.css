@@ -6,3 +6,15 @@
 @media(max-width:680px){.product-hero{grid-template-columns:1fr;padding:35px 3% 30px;gap:20px}.product-hero-copy{text-align:center}.product-hero h1{font-size:44px!important;letter-spacing:-1px}.product-hero p{font-size:15px}.product-actions{justify-content:center;gap:20px}.product-actions button{min-width:150px;padding:16px}.product-hero-art{max-width:330px;margin:auto}.product-kicker{font-size:10px;letter-spacing:1px}.feature-grid,.play-steps,.product-levels{grid-template-columns:1fr}.feature-grid article{padding:22px}.product-section{padding:38px 3%}.product-section h2{font-size:27px}.play-steps article{padding:24px 22px 24px 65px}.play-steps b{left:20px}.product-level{padding:24px}.product-monster{height:160px}.product-monster .monster{height:160px!important}.scenario-grid{gap:12px}.scenario-grid article{padding:10px 14px 16px}.scenario-grid h3{font-size:18px}.scenario-grid p{font-size:13px}.newcomer{grid-template-columns:1fr;margin:15px 3%;padding:25px;gap:10px}.product-privacy{margin:15px 3% 35px;padding:22px;gap:12px}.product-privacy>svg{width:22px}.product-faq summary{font-size:16px}}
 
 @media(max-width:680px){.topbar{gap:8px}.topbar .brand{gap:7px}.topbar .help-button{white-space:nowrap;font-size:11px;padding:10px 8px;gap:4px}.topbar .help-button svg{width:14px}}
+
+.product-exercises {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px}
+.product-exercises article {padding:24px 18px;border:1px solid #a7d47155;border-radius:22px;background:linear-gradient(150deg,#2c4833,#172e24)}
+.product-exercises h3 {color:#edf7c4;font-size:24px;margin:0 0 22px}
+.product-exercises p {color:#d5e3c4;line-height:1.7}
+.product-exercises small {display:block;color:#cadb9f;line-height:1.6}
+.exercise-motion-art {display:flex;gap:8px;justify-content:space-between;color:#d4ed9b}
+.exercise-motion-art>div {flex:1;min-width:0;text-align:center;font-size:12px;line-height:1.6}
+.exercise-motion-art svg {width:100%;height:100px;display:block;margin:0 auto 10px}
+.guide-exercises {display:grid;gap:10px;padding:10px;background:#18392d;border-radius:20px}
+.guide-exercises .exercise-motion-art svg {height:65px;margin:0}
+@media(max-width:800px) {.product-exercises {grid-template-columns:1fr}.product-exercises article {padding:20px}.exercise-motion-art svg {height:90px}}

@@ -30,7 +30,7 @@ describe('large status text and feedback wiring (simulated pose states, no camer
     act(() => vi.advanceTimersByTime(10_000))
     expect(play).toHaveBeenCalledTimes(1)
     act(() => testSession.update?.(running('partial')))
-    expect(screen.getByText('请让全身入镜', { exact: true })).toBeTruthy()
+    expect(screen.getByText('关节正在逐步入镜', { exact: true })).toBeTruthy()
     act(() => testSession.update?.(running('lost')))
     expect(screen.getByText('未检测到人体', { exact: true })).toBeTruthy()
     act(() => vi.advanceTimersByTime(1200))

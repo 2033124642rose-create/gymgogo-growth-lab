@@ -4,4 +4,4 @@ export const PARTY_LEVELS = [
   { id:'dragon-castle', name:'巨龙城堡', monster:'城堡巨龙', target:4, damage:10, reward:'屠龙同盟徽章', theme:'castle', visual:'dragon' },
 ] as const
 export const FIRST_LEVEL = PARTY_LEVELS[0]
-export type PartyLevel = typeof PARTY_LEVELS[number]
+export type PartyLevel = Omit<typeof PARTY_LEVELS[number], 'target' | 'damage'> & { target: number; damage: number }

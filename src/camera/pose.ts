@@ -1,5 +1,5 @@
 export interface Point { x: number; y: number; z?: number; visibility?: number }
-export interface PoseFrame { landmarks: Point[]; worldLandmarks: Point[]; timestamp: number }
+export interface PoseFrame { landmarks: Point[]; worldLandmarks: Point[]; timestamp: number; personCount?: number }
 export type Tracking = 'waiting' | 'tracked' | 'partial' | 'lost'
 export const JOINT_GROUPS = { shoulders: [11, 12], hips: [23, 24], knees: [25, 26], ankles: [27, 28] } as const
 export type JointGroups = Record<keyof typeof JOINT_GROUPS, boolean>
@@ -10,11 +10,11 @@ export function isVisible(point: Point | undefined) {
     point.x > 0.02 && point.x < 0.98 && point.y > 0.02 && point.y < 0.98 && (point.visibility ?? 0) >= 0.5
 }
 
-export function assessPose(points: Point[], hasSeenPerson: boolean): { tracking: Tracking; groups: JointGroups } {
+export function assessPose(points: Point[], hasSeenPerson: boolean, upperBody=false): { tracking: Tracking; groups: JointGroups } {
   const groups = Object.fromEntries(Object.entries(JOINT_GROUPS).map(([name, indices]) =>
     [name, indices.every(index => isVisible(points[index]))])) as JointGroups
   const tracking: Tracking = points.length === 0 ? (hasSeenPerson ? 'lost' : 'waiting') :
-    Object.values(groups).every(Boolean) ? 'tracked' : 'partial'
+    (upperBody?groups.shoulders:Object.values(groups).every(Boolean)) ? 'tracked' : 'partial'
   return { tracking, groups }
 }
 
@@ -23,10 +23,10 @@ const CONNECTIONS = [[11,12],[11,13],[13,15],[15,17],[15,19],[17,19],[15,21],
   [12,14],[14,16],[16,18],[16,20],[18,20],[16,22],[11,23],[12,24],[23,24],
   [23,25],[25,27],[27,29],[29,31],[27,31],[24,26],[26,28],[28,30],[30,32],[28,32]]
 
-export function drawPose(canvas: HTMLCanvasElement, points: Point[]) {
+export function drawPose(canvas: HTMLCanvasElement, points: Point[],clear=true) {
   const ctx = canvas.getContext('2d')
   if (!ctx) return
-  ctx.clearRect(0, 0, canvas.width, canvas.height)
+  if(clear)ctx.clearRect(0, 0, canvas.width, canvas.height)
   ctx.strokeStyle = '#d8e6aa'
   ctx.lineWidth = Math.max(2, canvas.width / 240)
   ctx.lineCap = 'round'

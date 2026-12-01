@@ -10,6 +10,33 @@
 .party-names { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin:24px 0; }
 .party-names label { display:grid; gap:8px; font-size:16px; }
 .party-names input { width:100%; box-sizing:border-box; }
+.party-setup.party-setup-multiplayer {
+  width:100%; max-width:1200px; margin:32px auto; padding:clamp(20px,3vw,40px);
+  font-size:18px;
+}
+.party-setup-multiplayer .party-size { font-size:22px; flex-wrap:wrap; }
+.party-setup-multiplayer .party-names { grid-template-columns:repeat(2,minmax(0,1fr)); gap:24px; }
+.party-setup-multiplayer .party-player-setup {
+  grid-template-columns:minmax(0,1fr) 88px; gap:18px; padding:24px; min-width:0;
+}
+.party-setup-multiplayer .party-names label { font-size:20px; line-height:1.5; gap:10px; }
+.party-setup-multiplayer .party-names input,
+.party-setup-multiplayer .party-names select,
+.party-setup-multiplayer .party-size select {
+  width:100%; min-width:0; min-height:58px; box-sizing:border-box;
+  padding:12px 16px; border:1px solid #b6cd8b88; border-radius:12px;
+  color:#eff5d6; background-color:#17271e; font:inherit; font-size:22px;
+}
+.party-setup-multiplayer .party-size select { width:auto; min-width:180px; }
+.party-setup-multiplayer select option { font-size:22px; background:#17271e; color:#eff5d6; }
+.party-setup-multiplayer .party-names input:focus-visible,
+.party-setup-multiplayer select:focus-visible { outline:3px solid #b6ef65; outline-offset:3px; }
+.party-setup-multiplayer .party-hat-preview { grid-column:2; grid-row:2; width:88px; height:80px; }
+.party-setup-multiplayer form>.primary-button { min-height:60px; font-size:21px; padding:16px 24px; }
+@media(max-width:800px) {
+  .party-setup-multiplayer .party-names { grid-template-columns:minmax(0,1fr); gap:18px; }
+  .party-setup-multiplayer .party-player-setup { padding:18px; gap:14px; }
+}
 .party-setup [role=alert] { color:#ffe2a8; }
 .party-scope { display:flex; align-items:flex-start; gap:8px; font-size:13px; }
 .party-scope svg { flex-shrink:0; margin-top:4px; }
@@ -131,3 +158,31 @@
 @media(max-width:650px) { .party-action-dock { padding:8px 10px max(8px,env(safe-area-inset-bottom)); } .party-action-dock .party-actions { gap:6px; } .party-action-dock .party-actions button { min-height:44px; padding:8px 10px; } .party-action-dock .party-actions p { display:none; } }
 
 .party-shell { padding-bottom:200px; }
+
+.exercise-setup {margin-block: 1rem;color:#e1f2bf}
+.exercise-options {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.65rem}
+.exercise-options button,.exercise-guide {background:#21382a;border:1px solid #779759;border-radius:14px;padding:.65rem}
+.exercise-options button {display:grid;justify-items:center;align-content:start;gap:.25rem;color:inherit}
+.exercise-options button[aria-pressed=true] {outline:2px solid #def292;background:#36503a}
+.exercise-options svg,.exercise-guide svg {display:block;width:52px;max-width:100%;color:#d4ec92}
+.exercise-options span,.exercise-guide li {font-size:.85rem}
+.exercise-guide {margin-top:.85rem}
+.exercise-guide ol {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;list-style:none;padding:0}
+.exercise-guide li {display:grid;justify-items:center;text-align:center}
+@media(max-width:440px) {.exercise-options {gap:.35rem}.exercise-options button {padding:.35rem}.exercise-options svg {width:40px}}
+.party-play-choices { margin:20px 0 28px; }
+.party-play-choices h2 { font-size:24px; }
+.party-play-choices>div { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:16px; }
+.party-play-choices button { display:grid; gap:12px; text-align:left; padding:24px; border:2px solid #a5be7888; border-radius:20px; background:#244132; color:#e8f2c9; font:inherit; cursor:pointer; }
+.party-play-choices button[aria-pressed=true] { border-color:#c4ec80; background:#3c5535; }
+.party-play-choices button strong { font-size:24px; }
+.party-play-choices button span { font-size:17px; line-height:1.6; }
+@media(max-width:600px) { .party-play-choices>div { grid-template-columns:1fr; } }
+/* Highlight the recommended easter egg without changing selection or game rules. */
+.exercise-options button.monster-recommended,.party-play-choices button.monster-recommended { position:relative; border:2px solid #f0d47e; background:radial-gradient(ellipse at 90% 0,#d7b25a33,transparent 65%),linear-gradient(140deg,#4c5030,#294537); box-shadow:0 5px 22px #ddbc5d22; padding:18px; }
+.exercise-options button.monster-recommended:hover,.party-play-choices button.monster-recommended:hover { border-color:#fff0b2; background:linear-gradient(140deg,#60613a,#34583f); box-shadow:0 6px 26px #ddbc5d44; }
+.exercise-options button.monster-recommended:focus-visible,.party-play-choices button.monster-recommended:focus-visible { outline:3px solid #fff0b2; outline-offset:4px; }
+.exercise-options .monster-recommend-label,.party-play-choices .monster-recommend-label { display:inline-block; width:fit-content; border-radius:20px; padding:5px 12px; margin-bottom:8px; background:#f0db91; color:#354326; font-size:14px; font-weight:800; line-height:1.5; }
+.exercise-options .monster-recommended>strong { color:#fff0bc; font-size:22px; }
+.exercise-options .monster-recommended .squat-monster-card-art { width:94px; height:80px; filter:drop-shadow(0 4px 12px #d7d37b44); }
+.monster-recommend-cta { color:#f3dfa2; font-size:16px; }

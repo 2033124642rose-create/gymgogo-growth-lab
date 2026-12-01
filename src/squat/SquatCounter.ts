@@ -1,7 +1,7 @@
 import type { Point,PoseFrame } from '../camera/pose'
 
-export const SQUAT_RULES={calibrationMs:400,holdMs:150,minRepMs:450,maxRepMs:20000,maxFrameGapMs:700,
-  minVisibility:.45,hipDown:.12,hipUp:.05,angleDown:18,angleUp:8,cooldownMs:300} as const
+export const SQUAT_RULES={calibrationMs:400,holdMs:100,minRepMs:350,maxRepMs:20000,maxFrameGapMs:700,
+  minVisibility:.45,hipDown:.09,hipUp:.05,angleDown:14,angleUp:8,cooldownMs:250} as const
 export type SquatPhase='calibrating'|'standing'|'bottom'|'complete'
 interface Motion {height:number;left:number|null;right:number|null;confidence:number}
 export interface SquatResult {phase:SquatPhase;count:number;rep:boolean;message:string;kneeAngle:number|null}

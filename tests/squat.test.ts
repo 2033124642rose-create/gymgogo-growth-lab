@@ -10,6 +10,13 @@ function setup(){
   return {counter,sequence,events,feed,stand,rep}
 }
 describe('game squat: clear down then up, not posture scoring',()=>{
+  it.each([[158,.025],[142,0]])('accepts a smaller complete squat with angle %s and drop %s',(angle,drop)=>{
+    const s=setup();s.stand()
+    s.feed(s.sequence.hold(angle,drop,500))
+    expect(s.events).toEqual([])
+    s.stand();s.stand()
+    expect(s.events).toEqual([1])
+  })
   it('counts a shallow cycle once and stops at ten',()=>{
     const s=setup();s.stand();for(let i=0;i<12;i++)s.rep()
     expect(s.events).toEqual([1,2,3,4,5,6,7,8,9,10])

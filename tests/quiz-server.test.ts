@@ -167,12 +167,12 @@ describe('local durable AI quiz service, provider mocked',()=>{
     await s.service.evaluate(s.op(),s.c.token)
     expect((await s.service.evaluate(s.op(2,'question',{playerId:'player-2'}),s.c.token)).error).toBe('question_unsuitable')
   })
-  it('invalid judgment does not fail a player and missing cosmetic reaction gets a marked local fallback',async()=>{
+  it('invalid or incomplete judgment never rewards a player',async()=>{
     const fetcher=vi.fn().mockResolvedValueOnce(response(q())).mockResolvedValueOnce(response({verdict:'incorrect'}))
       .mockResolvedValueOnce(response({...j(),monsterReaction:''}))
     const s=setup({},fetcher),question=await s.service.evaluate(s.op(),s.c.token)
     expect((await s.service.evaluate(s.op(2,'judge',{questionId:question.questionId,answer:'短答'}),s.c.token)).error).toBe('judgment_format')
-    expect((await s.service.evaluate(s.op(3,'judge',{questionId:question.questionId,answer:'短答'}),s.c.token))).toMatchObject({verdict:'correct',reactionSource:'local'})
+    expect((await s.service.evaluate(s.op(3,'judge',{questionId:question.questionId,answer:'短答'}),s.c.token)).error).toBe('judgment_format')
   })
   it('approved lifetime call budget survives restart/day change and money is reserved before fetch',async()=>{
     const s=setup({QUIZ_APPROVED_CALLS:'1'});await s.service.evaluate(s.op(),s.c.token);s.tick(86400001)

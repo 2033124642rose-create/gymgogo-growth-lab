@@ -2,6 +2,7 @@ import { createElement } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import CameraCamp from '../src/camera/CameraCamp'
+import { headFrame } from './hat-fixtures'
 
 beforeEach(() => {
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue()
@@ -15,6 +16,36 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
 describe('camera UI boundary', () => {
+  it('shows the selected party hat on the first head observation before body lock',async()=>{
+    let worker: {onmessage:((event:MessageEvent)=>void)|null}
+    vi.stubGlobal('Worker',class {
+      onmessage=null
+      constructor(){worker=this}
+      postMessage(){}
+      terminate(){}
+    })
+    vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({
+      clearRect:vi.fn(),beginPath:vi.fn(),moveTo:vi.fn(),lineTo:vi.fn(),stroke:vi.fn(),arc:vi.fn(),fill:vi.fn(),
+    } as unknown as CanvasRenderingContext2D)
+    const track=Object.assign(new EventTarget(),{stop:vi.fn()})
+    Object.defineProperty(navigator,'mediaDevices',{configurable:true,value:{getUserMedia:vi.fn().mockResolvedValue({getTracks:()=>[track],getVideoTracks:()=>[track]})}})
+    const counted=vi.fn()
+    render(createElement(CameraCamp,{hat:{id:'pirate',playerId:'p1'},playerLockKey:'p1',onPoseFrame:counted}))
+    const video=document.querySelector('video')!
+    Object.defineProperties(video,{videoWidth:{value:640},videoHeight:{value:480}})
+    fireEvent.click(screen.getByRole('button',{name:'开启摄像头'}))
+    await screen.findByText('正在加载姿态模型')
+    const partial=headFrame(100)
+    for(let i=13;i<33;i++)partial.landmarks[i].visibility=0
+    act(()=>{
+      worker!.onmessage?.({data:{type:'ready'}} as MessageEvent)
+      worker!.onmessage?.({data:{type:'result',timestamp:100,candidates:[partial],personCount:1}} as MessageEvent)
+    })
+    expect(screen.getByText('海盗帽 · 头部跟随中')).toBeTruthy()
+    expect(screen.getByLabelText('派对 AR 帽子叠加层').querySelector('g')!.style.display).toBe('')
+    expect(counted.mock.lastCall?.[0].landmarks).toEqual([])
+    expect(screen.getByText(/慢慢后退，让/)).toBeTruthy()
+  })
   it('leaves media permission untouched on mount and reports permission denial only after a click', async () => {
     const getUserMedia = vi.fn().mockRejectedValue(new DOMException('denied', 'NotAllowedError'))
     Object.defineProperty(navigator, 'mediaDevices', { value: { getUserMedia }, configurable: true })

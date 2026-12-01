@@ -1,9 +1,12 @@
-import { assessPose, drawPose, EMPTY_GROUPS } from './pose'
+import { PlayerTracker } from './PlayerTracker'
+import type { PoseCandidate } from './PlayerTracker'
+import { assessPose, drawPose, EMPTY_GROUPS, isVisible } from './pose'
+import {upperBodyAnchor} from './upperBody'
 import type { JointGroups, Point, PoseFrame, Tracking } from './pose'
 
 export type Phase = 'idle' | 'requesting' | 'loading' | 'running' | 'error'
 export interface CameraState { phase: Phase; tracking: Tracking; groups: JointGroups; message: string; preview?: boolean; facing?: string; backend?: string }
-interface WorkerReply { type: 'ready' | 'result' | 'error' | 'progress'; landmarks?: Point[]; worldLandmarks?: Point[]; timestamp?: number; inferenceMs?: number; backend?: string; code?: string; stage?: string }
+interface WorkerReply { duoMode?:boolean;candidates?: PoseCandidate[]; personCount?: number; type: 'ready' | 'result' | 'error' | 'progress'; landmarks?: Point[]; worldLandmarks?: Point[]; timestamp?: number; inferenceMs?: number; backend?: string; code?: string; stage?: string }
 export interface PoseWorker {
   onmessage: ((event: MessageEvent<WorkerReply>) => void) | null
   onerror: ((event: ErrorEvent) => void) | null
@@ -29,7 +32,7 @@ const environment: CameraEnvironment = {
   },
   createWorker: () => {
     if (typeof Worker === 'undefined' || typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') throw new Error('unsupported-model')
-    return new Worker('/pose-worker.js') as PoseWorker
+    return new Worker('/pose-worker.js?v=duo-regions-1') as PoseWorker
   },
   getFrame: video => {
     const width = Math.min(640, video.videoWidth)
@@ -55,6 +58,12 @@ const initialState = (): CameraState => ({ phase: 'idle', tracking: 'waiting', g
 
 // Session generations prevent late permission grants / image captures from reviving a stopped session.
 export class CameraController {
+  detectMultiple = false
+  lockPlayer = false
+  upperBody = false
+  simultaneousPlayers = false
+  private tracker = new PlayerTracker()
+  resetPlayerLock() { this.tracker.reset(); this.onPose?.(null); this.onPreview?.(null) }
   state = initialState()
   private generation = 0
   private stream: MediaStream | null = null
@@ -78,8 +87,10 @@ export class CameraController {
     this.lastFrameTime = -1; this.lastCapture = -Infinity
     this.canvas.getContext('2d')?.clearRect(0,0,this.canvas.width,this.canvas.height)
     this.onPose?.(null)
+    this.onPreview?.(null)
     if (!paused && this.state.phase === 'running') {
       this.resumeAfter = this.env.now()
+      this.tracker.resume(this.resumeAfter)
       this.update({tracking:'waiting',groups:{...EMPTY_GROUPS}})
       if (this.inFlight) this.watchdog = setTimeout(()=>this.fail('姿态识别恢复超时，请重新开启摄像头。'),10000)
       this.animation = this.env.schedule(()=>this.tick(this.generation))
@@ -90,7 +101,9 @@ export class CameraController {
   private ended = () => this.fail('摄像头连接已中断或系统权限已撤回。请检查设备后重新开启。')
 
   constructor(private video: HTMLVideoElement, private canvas: HTMLCanvasElement,
-    private onState: (state: CameraState) => void, private env = environment, private onPose?: (frame: PoseFrame | null) => void) {}
+    private onState: (state: CameraState) => void, private env = environment, private onPose?: (frame: PoseFrame | null) => void,
+    private onPreview?: (frame: PoseFrame | null) => void,
+    private onCandidates?: (poses:PoseCandidate[],timestamp:number)=>void) {}
 
   private update(patch: Partial<CameraState>) {
     this.state = { ...this.state, ...patch }
@@ -100,6 +113,7 @@ export class CameraController {
   async start(facing: 'user' | 'environment' = 'user') {
     if (['requesting', 'loading', 'running'].includes(this.state.phase)) return
     this.stop(false)
+    this.tracker = new PlayerTracker(this.upperBody)
     const generation = this.generation
     this.update({ ...initialState(), phase: 'requesting', message: '请在浏览器提示中允许摄像头。也可以随时取消。' })
     try {
@@ -145,6 +159,7 @@ export class CameraController {
     if(this.worker) { this.worker.onmessage=null; this.worker.terminate() }; this.worker = null
     this.inFlight = false
     this.onPose?.(null)
+    this.onPreview?.(null)
     this.update({phase:'error', preview:true, tracking:'waiting', groups:{...EMPTY_GROUPS}, message})
   }
   private loadModel(generation: number) {
@@ -167,12 +182,38 @@ export class CameraController {
         } else if (data.type === 'result') {
           this.inFlight = false
           if (this.inferencePaused || (data.timestamp ?? -Infinity) < this.resumeAfter) return
+          if(data.duoMode!==undefined&&data.duoMode!==this.simultaneousPlayers)return
           this.interval = Math.max(1000 / 15, Math.min(250, (data.inferenceMs ?? 0) * 1.15))
-          const points = data.landmarks ?? []
-          drawPose(this.canvas, points)
-          this.onPose?.({ landmarks: points, worldLandmarks: data.worldLandmarks ?? [], timestamp: data.timestamp ?? this.env.now() })
-          const assessment = assessPose(points, this.hasSeen)
-          if (points.length > 0) this.hasSeen = true
+          const candidates=data.candidates ?? [{landmarks:data.landmarks??[],worldLandmarks:data.worldLandmarks??[]}]
+          this.onCandidates?.(candidates,data.timestamp??this.env.now())
+          if(this.simultaneousPlayers) {
+            drawPose(this.canvas,candidates[0]?.landmarks??[])
+            if(candidates[1])drawPose(this.canvas,candidates[1].landmarks,false)
+            this.onPreview?.(null)
+            const bodies=candidates.map(p=>upperBodyAnchor(p.landmarks)).filter(p=>p!==null)
+            const left=bodies.filter(p=>p.x>.5).length===1,right=bodies.filter(p=>p.x<.5).length===1
+            const ready=left&&right&&bodies.length===2&&Math.abs(bodies[0].x-bodies[1].x)>=.1
+            this.update({tracking:ready?'tracked':'partial',groups:{...EMPTY_GROUPS,shoulders:ready},message:`双人分区识别 · 玩家 1${left?'已捕捉':'待入镜'} · 玩家 2${right?'已捕捉':'待入镜'}。请面向镜头，保持左右站位。`})
+            return
+          }
+          const selection=this.lockPlayer ? this.tracker.select(candidates,data.timestamp??this.env.now()) : null
+          const points = selection ? selection.pose?.landmarks ?? [] : data.landmarks ?? []
+          // A single observed body can be previewed before identity/counting is ready.
+          // Ambiguous multi-person frames never select an arbitrary preview target.
+          const preview=selection?.pose ?? (candidates.length===1?candidates[0]:null)
+          const previewPoints=preview?.landmarks ?? []
+          drawPose(this.canvas, previewPoints)
+          this.onPreview?.(preview ? {...preview,timestamp:data.timestamp??this.env.now(),personCount:data.personCount} : null)
+          this.onPose?.({ landmarks: points, worldLandmarks: selection ? selection.pose?.worldLandmarks ?? [] : data.worldLandmarks ?? [], timestamp: data.timestamp ?? this.env.now(), personCount: selection?.pose ? 1 : data.personCount })
+          const assessment = assessPose(previewPoints, this.hasSeen,this.upperBody)
+          const missing=Object.entries(assessment.groups).filter(([group,visible])=>!visible&&(!this.upperBody||group==='shoulders'))
+            .map(([group])=>({shoulders:'肩膀',hips:'髋部',knees:'膝盖',ankles:'脚踝'})[group])
+          let message=selection?.message ?? ''
+          if (previewPoints.some(isVisible) && missing.length)
+            message=this.upperBody?'请面向摄像头，让双肩进入画面。':'正在跟随可见关节。请慢慢后退，让'+missing.join('、')+'进入画面。'
+          if(selection && !selection.pose && assessment.tracking==='tracked')assessment.tracking='partial'
+          if(this.state.message!==message)this.update({message})
+          if (previewPoints.some(isVisible)) this.hasSeen = true
           this.candidateCount = this.candidate === assessment.tracking ? this.candidateCount + 1 : 1
           this.candidate = assessment.tracking
           // Three consecutive observations reduce status flicker without retaining stale skeletons.
@@ -184,7 +225,7 @@ export class CameraController {
           data.code === 'model' ? this.modelFailed(`姿态模型加载失败（${MODEL_STAGES[data.stage ?? ''] || '初始化阶段'}）。请检查网络并重试识别。`) : this.fail('姿态识别发生错误，摄像头已关闭。请重试或更换新版 Chrome / Edge。')
         }
       }
-      worker.postMessage({ type: 'init' })
+      worker.postMessage({ type: 'init', detectMultiple: this.detectMultiple })
     } catch (error) { this.modelFailed(error instanceof Error && error.message==='unsupported-model' ? '视频已开启，但此浏览器不支持后台姿态识别。请更新 iOS / Safari 或 Chrome；仅预览不能计数。' : '姿态识别线程初始化失败。请更新浏览器后重试识别。') }
   }
 
@@ -209,7 +250,7 @@ export class CameraController {
       if (this.canvas.width !== frame.width) this.canvas.width = frame.width
       if (this.canvas.height !== frame.height) this.canvas.height = frame.height
       try {
-        this.worker.postMessage({ type: 'frame', frame, timestamp: now }, [frame])
+        this.worker.postMessage({ type: 'frame', frame, timestamp: now,duoMode:this.simultaneousPlayers }, [frame])
       } catch (error) {
         frame.close()
         throw error
@@ -226,6 +267,7 @@ export class CameraController {
   }
 
   stop(notify = true) {
+    this.tracker.reset()
     this.generation++
     this.env.cancel(this.animation)
     clearTimeout(this.watchdog)
@@ -246,6 +288,7 @@ export class CameraController {
     this.interval = 1000 / 15
     this.state = initialState()
     this.onPose?.(null)
+    this.onPreview?.(null)
     if (notify) this.onState(this.state)
   }
 }

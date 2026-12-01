@@ -26,3 +26,7 @@ Thumbs.db
 /docs/演示视频.mp4
 /docs/code-wiki/
 *.inspect.ndjson
+
+!deployment/.env.cloud.example
+
+!deployment/.env.ollama.example

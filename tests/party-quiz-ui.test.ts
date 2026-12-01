@@ -8,7 +8,7 @@ import App from '../src/App'
 import PartyGame from '../src/party/PartyGame'
 import { createQuizService } from '../server/quiz.mjs'
 import { QUIZ_SAVE_KEY } from '../src/party/quizClient'
-import { makeSequence } from './squat-fixtures'
+import { poseFrame, makeSequence } from './squat-fixtures'
 
 class FakeWorker {
   static instances:FakeWorker[]=[]
@@ -54,15 +54,34 @@ async function setup(){
   await waitFor(()=>expect(screen.getByRole('button',{name:'创建派对 · 进入第一关'}).hasAttribute('disabled')).toBe(false))
   fireEvent.click(screen.getByRole('button',{name:'创建派对 · 进入第一关'}));await screen.findByRole('button',{name:'准备挑战'})
 }
-async function camera(){
+async function camera(exercise = '深蹲'){
   // The async party render can expose buttons before passive controller effects flush.
   // Settle those effects BEFORE clicking; otherwise controller.current?.start() may be a no-op.
   await act(async()=>{await Promise.resolve()})
   // Flush mocked permission/video promises inside React act before checking worker creation.
   await act(async()=>{fireEvent.click(screen.getByRole('button',{name:'开启摄像头'}))});expect(media).toHaveBeenCalledTimes(1);await waitFor(()=>expect(FakeWorker.instances).toHaveLength(1),{timeout:3000})
   const worker=FakeWorker.instances[0];act(()=>worker.reply({type:'ready'}));const seq=makeSequence()
+  let time = 0
+  const frames = (count: number, open = false, lift = 0, step = 40) => {
+    for(let index=0;index<count;index++){
+      const frame=poseFrame(time+=step)
+      const p=frame.landmarks
+      for(const i of [11,12,23,24,25,26])p[i].y-=lift
+      for(const [side, joints] of [[-1,[27,29,31]],[1,[28,30,32]]] as const)
+        for(const i of joints){p[i].x=.5+side*(open?.18:.07);p[i].y=.91-lift}
+      for(const i of [15,16])p[i].y=open?.12:.54
+      worker.reply({type:'result',...frame})
+    }
+  }
   const feed=(angle:number,drop:number,ms:number)=>act(()=>seq.hold(angle,drop,ms).forEach(f=>worker.reply({type:'result',...f})))
-  return {start:()=>{fireEvent.click(screen.getByRole('button',{name:'准备挑战'}));feed(175,0,5500)},rep:()=>{feed(175,0,500);feed(130,.08,500);feed(175,0,700)}}
+  return {
+    start:()=>{fireEvent.click(screen.getByRole('button',{name:'准备挑战'}));if(exercise==='深蹲')feed(175,0,5500);else act(()=>frames(60,false,0,100))},
+    rep:()=>{
+      if(exercise==='深蹲'){feed(175,0,500);feed(130,.08,500);feed(175,0,700)}
+      else if(exercise==='开合跳')act(()=>{frames(7,true);frames(6)})
+      else act(()=>{frames(1,false,.020);frames(3,false,.045);frames(3)})
+    },
+  }
 }
 async function answer(){
   const input=await screen.findByLabelText('你的简短答案')
@@ -183,8 +202,9 @@ describe('actual UI + local service + original pose counter; model is a fixture'
   })
 })
 
-async function setupSolo(ai: boolean) {
+async function setupSolo(ai: boolean, exercise = '深蹲') {
   render(createElement(PartyGame,{solo:true,onExit:vi.fn()}))
+  fireEvent.click(screen.getByRole('button',{name:new RegExp(exercise+'挑战')}));fireEvent.click(screen.getByRole('button',{name:'完成教学'}))
   const checkbox=screen.getByLabelText('开启 AI 知识挑战（本地）') as HTMLInputElement
   expect(checkbox.checked).toBe(false)
   if(ai) fireEvent.click(checkbox)
@@ -234,3 +254,31 @@ it('solo pure exercise completes all 3 levels without any quiz network calls',as
   expect(frontend.mock.calls.filter(([url])=>String(url).includes('/api/quiz/'))).toHaveLength(0)
   expect(provider).not.toHaveBeenCalled()
 })
+
+for (const [exercise, targets] of [['开合跳',[4,6,8]],['无绳跳跃',[8,12,16]]] as const) {
+  it.each([false,true])('plays all three '+exercise+' levels (AI enabled: %s)',async ai=>{
+    await setupSolo(ai, exercise)
+    const c=await camera(exercise)
+    for(let level=0;level<3;level++){
+      c.start()
+      expect(screen.getByText(new RegExp(exercise+'目标 '+targets[level]+' 次'))).toBeTruthy()
+      const before=provider.mock.calls.length
+      for(let rep=0;rep<targets[level];rep++)c.rep()
+      if(ai){
+        await screen.findByLabelText('你的简短答案',{},{timeout:3000})
+        expect(provider).toHaveBeenCalledTimes(before+1)
+        await answer()
+      }
+      if(level<2) {
+        const next = await screen.findByRole('button',{name:'下一关 · '+['幽灵秘境','巨龙城堡'][level]},{},{timeout:3000}) as HTMLButtonElement
+        await waitFor(()=>expect(next.disabled).toBe(false))
+        fireEvent.click(next)
+        await screen.findByRole('button',{name:'准备挑战'})
+      }
+    }
+    await screen.findByRole('heading',{name:'三关全通！伙伴凯旋'})
+    expect(provider).toHaveBeenCalledTimes(ai?6:0)
+    if(!ai)expect(frontend.mock.calls.filter(([url])=>String(url).includes('/api/quiz/'))).toHaveLength(0)
+    expect(media).toHaveBeenCalledTimes(1)
+  },15000)
+}

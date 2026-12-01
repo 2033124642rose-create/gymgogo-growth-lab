@@ -3,6 +3,7 @@ export const PARTNER = { intervalMs: 8000, assistDamage: 3, comboDamage: 5, comb
 export type PartnerState = 'idle' | 'cheer' | 'attack' | 'combo' | 'victory'
 
 export class PartnerBattle {
+  constructor(readonly comboTarget: number = PARTNER.comboTarget) {}
   energy = 0
   damage = 0
   private remaining = PARTNER.intervalMs
@@ -29,7 +30,7 @@ export class PartnerBattle {
       this.resume(now)
     }
     this.energy++
-    if (this.energy < PARTNER.comboTarget) return 0
+    if (this.energy < this.comboTarget) return 0
     this.energy = 0
     if (this.since !== null && now - this.since >= this.remaining - PARTNER.comboPriorityMs) {
       this.since = now

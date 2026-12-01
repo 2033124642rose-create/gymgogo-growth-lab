@@ -1,3 +1,6 @@
+import {mkdtempSync,readFileSync,writeFileSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import path from 'node:path'
 // @vitest-environment node
 import {describe,it,expect,vi} from 'vitest'
 import {spawnSync} from 'node:child_process'
@@ -89,10 +92,17 @@ describe('server AI configuration and protocol adapter (no real network)',()=>{
     }finally{vi.useRealTimers()}
   })
   it('ignores local environment / Wrangler secrets and retains the empty public template',()=>{
-    for(const name of ['.env','.env.local','.env.production','.env.production.local','.env-backup','.dev.vars','.dev.vars.production','.wrangler/state/key']){
-      const result=spawnSync('git',['-c','safe.directory=D:/gymgogo-growth-lab','check-ignore','--no-index','-q',name])
-      expect(result.status,name).toBe(0)
+    const parent=path.resolve(tmpdir()),directory=mkdtempSync(path.join(parent,'gymgogo-ignore-test-'))
+    try{
+      expect(spawnSync('git',['init','-q',directory]).status).toBe(0)
+      writeFileSync(path.join(directory,'.gitignore'),readFileSync('.gitignore'))
+      for(const name of ['.env','.env.local','.env.production','.env.production.local','.env-backup','.dev.vars','.dev.vars.production','.wrangler/state/key','.local/personal-ai-cookie-key']){
+        expect(spawnSync('git',['check-ignore','--no-index','-q',name],{cwd:directory}).status,name).toBe(0)
+      }
+      expect(spawnSync('git',['check-ignore','--no-index','-q','.env.example'],{cwd:directory}).status).toBe(1)
+    }finally{
+      if(path.dirname(path.resolve(directory))!==parent||!path.basename(directory).startsWith('gymgogo-ignore-test-'))throw Error('unsafe cleanup path')
+      rmSync(directory,{recursive:true,force:true})
     }
-    expect(spawnSync('git',['-c','safe.directory=D:/gymgogo-growth-lab','check-ignore','--no-index','-q','.env.example']).status).toBe(1)
   })
 })
